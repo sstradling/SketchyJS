@@ -32,7 +32,7 @@ export function Card() {
 
 `useSketch` memoizes on the option values. `useSketchAnimation` memoizes the current frame and does not rebuild the scene key on every tick.
 
-`SketchyText` takes a `TextFont`, `fontSize`, and the same `options` as `Sketchy`. `brushProfile` replaces the whole brush. `widthStops` is applied after it and replaces only the thickness.
+`SketchyText` takes a `TextFont`, `fontSize`, and the same `options` as `Sketchy`. `brushProfile` replaces the whole brush. `widthStops` is applied after it and replaces only the thickness. A `markerBrush({ variation })` profile uses a 240-point wavelength and a 0.015 slew. Those Swift defaults are not approved yet.
 
 ## Subpaths
 

@@ -26,6 +26,8 @@ Canvas is `@sketchy-js/sketchy/canvas`. Clipper is `@sketchy-js/sketchy/stickers
 
 `roughText` from `@sketchy-js/sketchy/scene/text` strokes glyph outlines. Pass a `TextFont` that returns SVG outlines and a typographic size. `brushProfile` replaces the whole brush. A later `widthStops` replaces only the thickness and keeps the tip, cap, and join. The default brush is an even round stroke. A sticker sheet behind the glyphs stays put.
 
+`markerBrush({ variation })` uses a 240-point wavelength and a 0.015 slew so a short contour does not pack the swell into blobs. `variableStrokeWidth()` leaves both unlimited. Those marker defaults match the current Swift draft and are not approved yet.
+
 ## Subpaths
 
 | Import | What it is |

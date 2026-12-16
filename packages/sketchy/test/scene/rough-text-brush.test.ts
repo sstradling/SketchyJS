@@ -319,6 +319,16 @@ describe("RoughText brush profile", () => {
       ).toBe(true);
     }
   });
+
+  it("keeps each glyph contour one subpath", () => {
+    const drawn = ink("O").drawable();
+    expect(drawn?.kind).toBe("path");
+    if (drawn?.kind !== "path") return;
+    const moves = drawn.d.match(/M/gi)?.length ?? 0;
+    const segments = drawn.d.match(/[LQC]/gi)?.length ?? 0;
+    expect(segments).toBeGreaterThan(moves * 3);
+    expect(moves).toBeLessThanOrEqual(8);
+  });
 });
 
 interface SamplePoint {

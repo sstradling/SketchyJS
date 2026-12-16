@@ -1,3 +1,4 @@
+import { DEFAULT_MARKER_MAX_SLEW, DEFAULT_MARKER_WAVELENGTH } from "../stroke/profile.js";
 import type {
   BrushCap,
   BrushJoin,
@@ -6,6 +7,7 @@ import type {
   CrayonStyle,
   Seed,
   ThicknessProfile,
+  VariableStrokeWidth,
 } from "../../types/index.js";
 
 const CIRCULAR: BrushTip = { roundness: 1, angle: 0, directionSensitive: false };
@@ -53,14 +55,73 @@ export interface MarkerBrushOptions {
   pressure?: readonly number[];
   /** Stable noise seed. Default 1. */
   seed?: Seed;
-  /** Noise cycles along the stroke. Default 3. */
+  /** Cycles along one subpath when `wavelength` is omitted. Default 3. */
   frequency?: number;
+  /**
+   * Points per noise cycle. Omitted uses 240. `null` keeps `frequency`
+   * and is the earlier per-contour noise.
+   */
+  wavelength?: number | null;
+  /**
+   * Largest multiplier change per point of arc length. Omitted uses 0.015.
+   * `Infinity` does not smooth neighboring samples.
+   */
+  maxSlew?: number;
+}
+
+/** Arguments for a direct `VariableStrokeWidth`. Defaults are unlimited: no wavelength, no slew. */
+export interface VariableStrokeWidthOptions {
+  variation?: number;
+  minimum?: number;
+  maximum?: number;
+  taperStart?: number;
+  taperEnd?: number;
+  pressure?: readonly number[];
+  seed?: Seed;
+  frequency?: number;
+  /** `null` or omitted uses `frequency`. A number is clamped to at least 8. */
+  wavelength?: number | null;
+  /** Omitted is infinite, so neighboring samples are not smoothed. */
+  maxSlew?: number;
+}
+
+/**
+ * A direct variable profile. `wavelength` stays omitted and `maxSlew` is infinite,
+ * so the outline keeps per-contour `frequency` and skips the slew limit.
+ * `markerBrush` is the one that defaults those two to 240 and 0.015.
+ */
+export function variableStrokeWidth(options: VariableStrokeWidthOptions = {}): VariableStrokeWidth {
+  const variation = Math.min(1, Math.max(0, options.variation ?? 0));
+  const bounds = clampedBounds(options.minimum, options.maximum, variation);
+  const wavelength =
+    options.wavelength === undefined || options.wavelength === null
+      ? undefined
+      : Math.max(8, options.wavelength);
+  const maxSlew =
+    options.maxSlew === undefined
+      ? Number.POSITIVE_INFINITY
+      : options.maxSlew < 0
+        ? 0
+        : options.maxSlew;
+  return {
+    variation,
+    ...(bounds ? { minimum: bounds.minimum, maximum: bounds.maximum } : {}),
+    taperStart: Math.min(1, Math.max(0, options.taperStart ?? 0)),
+    taperEnd: Math.min(1, Math.max(0, options.taperEnd ?? 0)),
+    pressure: options.pressure ?? [],
+    seed: options.seed ?? 1n,
+    frequency: Math.max(0.5, options.frequency ?? 3),
+    ...(wavelength !== undefined ? { wavelength } : {}),
+    maxSlew,
+  };
 }
 
 /**
  * `BrushProfile.marker`. With no width change this is a flat tip, butt caps,
  * bevel joins, and an even width. Any variation, bound, taper, or pressure
- * stores `ThicknessProfile.variable` on that same tip.
+ * stores `ThicknessProfile.variable` on that same tip, with a 240-point
+ * wavelength and a 0.015 slew unless the caller sets them.
+ * Swift's marker defaults are not approved yet and may change.
  */
 export function markerBrush(options?: MarkerBrushOptions): BrushProfile {
   const base = {
@@ -70,13 +131,12 @@ export function markerBrush(options?: MarkerBrushOptions): BrushProfile {
     opacityProfile: { kind: "uniform" as const },
   };
   if (!markerChangesWidth(options)) return { ...base, thicknessProfile: { kind: "uniform" } };
-  const variation = options?.variation ?? 0;
   return {
     ...base,
     thicknessProfile: {
       kind: "variable",
-      width: {
-        variation,
+      width: variableStrokeWidth({
+        variation: options?.variation ?? 0,
         ...(options?.minimum !== undefined ? { minimum: options.minimum } : {}),
         ...(options?.maximum !== undefined ? { maximum: options.maximum } : {}),
         taperStart: options?.taperStart ?? 0,
@@ -84,9 +144,24 @@ export function markerBrush(options?: MarkerBrushOptions): BrushProfile {
         pressure: options?.pressure ?? [],
         seed: options?.seed ?? 1n,
         frequency: options?.frequency ?? 3,
-      },
+        wavelength:
+          options?.wavelength === undefined ? DEFAULT_MARKER_WAVELENGTH : options.wavelength,
+        maxSlew: options?.maxSlew === undefined ? DEFAULT_MARKER_MAX_SLEW : options.maxSlew,
+      }),
     },
   };
+}
+
+function clampedBounds(
+  minimum: number | undefined,
+  maximum: number | undefined,
+  variation: number,
+): { minimum: number; maximum: number } | undefined {
+  if (minimum === undefined && maximum === undefined) return undefined;
+  const lower = minimum ?? 1 - variation;
+  const upper = maximum ?? 1 + variation;
+  const low = Math.max(0, Math.min(lower, upper));
+  return { minimum: low, maximum: Math.max(low, Math.max(lower, upper)) };
 }
 
 /** `BrushProfile.crayon`. `overrides` replace the Swift default crayon fields. */

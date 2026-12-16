@@ -57,7 +57,19 @@ export interface VariableStrokeWidth {
   taperEnd: number;
   pressure: readonly number[];
   seed: Seed;
+  /** Cycles along one subpath when `wavelength` is omitted. At least 0.5. */
   frequency: number;
+  /**
+   * Points per noise cycle. Omitted uses `frequency`.
+   * A set value is at least 8. `markerBrush` defaults to 240.
+   */
+  wavelength?: number;
+  /**
+   * Largest change in the width multiplier per point of arc length.
+   * Omitted or infinite leaves neighboring samples unsmoothed.
+   * `markerBrush` defaults to 0.015.
+   */
+  maxSlew?: number;
 }
 
 export interface OpacityNoise {
