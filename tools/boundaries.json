@@ -11,7 +11,7 @@
     "fills": ["plugin"],
     "brushes": ["plugin", "core"],
     "stickers": ["plugin", "core", "types"],
-    "scene": ["types", "plugin", "core", "fills", "stickers"],
+    "scene": ["types", "plugin", "core", "fills", "stickers", "brushes"],
     "svg": ["types"],
     "canvas": ["types"],
     "animate": ["types", "core"],

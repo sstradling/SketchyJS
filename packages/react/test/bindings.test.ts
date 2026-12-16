@@ -8,7 +8,15 @@ import { circle, rectangle } from "@sketchy-js/sketchy/core";
 import { pitShadow } from "@sketchy-js/sketchy/scene";
 import { sketch } from "@sketchy-js/sketchy/scene/basic";
 import { SketchyCanvas } from "../src/canvas.js";
-import { Sketchy, sketchValueKey, useSketch, useSketchAnimation } from "../src/index.js";
+import { markerBrush } from "@sketchy-js/sketchy/core/options";
+import type { TextFont } from "@sketchy-js/sketchy/scene/text";
+import {
+  Sketchy,
+  SketchyText,
+  sketchValueKey,
+  useSketch,
+  useSketchAnimation,
+} from "../src/index.js";
 
 const size = { width: 80, height: 60 };
 const shape = rectangle(8, 8, 40, 30);
@@ -143,5 +151,51 @@ describe("React bindings", () => {
     root.unmount();
     expect(frames.length).toBeGreaterThan(1);
     expect(frames.some((frame) => frame !== frames[0])).toBe(true);
+  });
+
+  it("strokes SketchyText with brushProfile and keeps a later widthStops", () => {
+    const font: TextFont = {
+      measure: () => ({ width: 72, height: 72 }),
+      outline: () => "M16 16 H56 V56 H16 Z",
+    };
+    const options = {
+      seed: 11n,
+      roughness: 0,
+      bowing: 0,
+      maxRandomnessOffset: 0,
+      strokeWidth: 8,
+      fillStyle: "solid" as const,
+      fillColor: [0, 0, 0, 0] as const,
+    };
+    const plain = renderToStaticMarkup(
+      createElement(SketchyText, { text: "O", font, fontSize: 72, options, label: "letter" }),
+    );
+    const marked = renderToStaticMarkup(
+      createElement(SketchyText, {
+        text: "O",
+        font,
+        fontSize: 72,
+        options,
+        brushProfile: markerBrush(),
+        label: "marker",
+      }),
+    );
+    const stopped = renderToStaticMarkup(
+      createElement(SketchyText, {
+        text: "O",
+        font,
+        fontSize: 72,
+        options,
+        brushProfile: markerBrush(),
+        widthStops: [
+          { position: 0, width: 3 },
+          { position: 1, width: 16 },
+        ],
+        label: "stops",
+      }),
+    );
+    expect(plain).toContain("<svg");
+    expect(plain).not.toBe(marked);
+    expect(marked).not.toBe(stopped);
   });
 });

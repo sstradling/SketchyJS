@@ -75,5 +75,10 @@ export const egg = (x: number, y: number, width: number, height: number, tilt = 
   tilt,
 });
 
-/** `Path(d:)`: an SVG path string, fitted to the canvas when rendered. */
-export const path = (d: string): Shape => ({ kind: "path", d });
+/**
+ * `Path(d:)`: an SVG path string. The scene fits it to the canvas unless `fit` is false.
+ * Text outlines pass `fit: false` so a glyph stays at its font size and the stroke width
+ * is not a scale of the em box.
+ */
+export const path = (d: string, options?: { fit?: boolean }): Shape =>
+  options?.fit === false ? { kind: "path", d, fit: false } : { kind: "path", d };

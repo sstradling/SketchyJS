@@ -187,10 +187,20 @@ const expectations = {
   "@sketchy-js/sketchy/scene/silhouette": {
     symbols: ["treeShadow", "footAnchor", "silhouetteScene"],
   },
+  "@sketchy-js/sketchy/scene/text": {
+    symbols: ["roughText", "RoughText"],
+  },
   "@sketchy-js/sketchy/fills/contour": { symbols: ["contour"] },
   "@sketchy-js/sketchy/fills/wash": { symbols: ["wash", "skyWash"] },
   "@sketchy-js/react": {
-    symbols: ["Sketchy", "SketchySvg", "useSketch", "useContourPhase", "useSketchAnimation"],
+    symbols: [
+      "Sketchy",
+      "SketchyText",
+      "SketchySvg",
+      "useSketch",
+      "useContourPhase",
+      "useSketchAnimation",
+    ],
   },
   "@sketchy-js/react/canvas": { symbols: ["SketchyCanvas"] },
   "@sketchy-js/sketchy/web-components": {

@@ -57,7 +57,7 @@ export type Shape =
       readonly height: number;
       readonly tilt: number;
     }
-  | { readonly kind: "path"; readonly d: string };
+  | { readonly kind: "path"; readonly d: string; readonly fit?: false };
 
 /** The `kind` discriminant of a `Shape`. */
 export type ShapeKindName = Shape["kind"];

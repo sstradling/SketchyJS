@@ -184,7 +184,13 @@ export function buildScene(resolver: FillResolver, items: readonly DrawItem[], s
         });
         continue;
       }
-      const assembled = attachShades(assembleDrawing(generated, size), item.shape, options, size);
+      const fitSvg = item.shape.kind !== "path" || item.shape.fit !== false;
+      const assembled = attachShades(
+        assembleDrawing(generated, size, fitSvg),
+        item.shape,
+        options,
+        size,
+      );
       const keepInvisible = keepInvisibleCrayon(item.options);
       nodes.push({
         type: "drawing",

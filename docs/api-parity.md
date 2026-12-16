@@ -30,10 +30,14 @@ Marks: **same** (same drawing semantics), **web** (same idea, web types or names
 | `SketchGroup` / `SketchPart` | same names | web |
 | SwiftUI `.frame`, `.offset`, `.scaleEffect` | renderer size; part transforms are explicit | n/a |
 | `UIColor` / SwiftUI `Color` | `Color` | web |
-| CoreText `RoughText` | supply outlines. Browser text is not parity | n/a |
+| CoreText `RoughText` | `roughText(text, font, size)` from `@sketchy-js/sketchy/scene/text`. The caller supplies a `TextFont`. No system font and no CoreText | web |
 | `AnimatedRoughView` | `createAnimation` | web |
 | Drawing cache | no process-wide cache. Generation is pure. Shades and silhouette stay out of it | web |
 | Plugin API 1.0 | `defineFill` and the other three | same |
 | rough.js as a dependency | not used | n/a |
 
 `nonzero` is the winding rule. `evenodd` is even-odd. Closed variable-width and stopped strokes fill nonzero so the two rough passes union. The outline is still a ribbon, so the middle of a ring stays empty.
+
+`roughText` stores the brush on the wrapped view, the same profile paths already use. `brushProfile()` replaces the whole brush, including an earlier `widthStops`. A later `widthStops()` replaces only the thickness and keeps the tip, cap, and join. Leaving the brush unset matches `defaultBrushProfile()` and stays on the native stroke, so current drawings are unchanged. A glyph outline is an unfitted SVG path. A closed contour (`Z`) keeps the thickness profile and uses the existing 6% join blend. A sticker sheet is painted behind the glyphs and is not restroked when the brush changes. `@sketchy-js/react` `SketchyText` takes `brushProfile` and `widthStops` props with that same order.
+
+A flat marker is `markerBrush()` (flat tip, butt cap, bevel join), not a `/brushes/marker` plugin. Its filled outline uses `nonzero`, the rule every custom stroke in SketchyJS already uses. Swift's uniform marker fill is even-odd. Variable-width ribbons are `nonzero` on both sides. `crayonBrush()` and `calligraphicBrush()` are the other presets. The published package does not parse OpenType. Tests load Fredoka SemiBold through `opentype.js` and pass the outlines in.
