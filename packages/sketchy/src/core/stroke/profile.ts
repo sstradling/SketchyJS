@@ -98,6 +98,12 @@ interface ResolvedVariable {
   frequency: number;
 }
 
+/** Points per cycle `markerBrush` uses when `wavelength` is omitted. */
+export const DEFAULT_MARKER_WAVELENGTH = 240;
+
+/** Slew `markerBrush` uses when `maxSlew` is omitted. */
+export const DEFAULT_MARKER_MAX_SLEW = 0.015;
+
 /**
  * Resolves the public `VariableStrokeWidth` arguments the way Swift's initializer does.
  * `amount` is how much of `[minimum, maximum]` the noise uses. Variation alone is the
@@ -112,8 +118,8 @@ function resolveVariable(width: VariableStrokeWidth): ResolvedVariable {
   if (explicit || variation > 0) {
     const lower = width.minimum ?? 1 - variation;
     const upper = width.maximum ?? 1 + variation;
-    minimum = Math.min(lower, upper);
-    maximum = Math.max(lower, upper);
+    minimum = Math.max(0, Math.min(lower, upper));
+    maximum = Math.max(minimum, Math.max(lower, upper));
     amount = explicit ? (variation > 0 ? variation : 1) : 1;
   } else if (width.pressure.length > 0 || width.taperStart > 0 || width.taperEnd > 0) {
     const peak = width.pressure.reduce((m, v) => Math.max(m, v), 1);
@@ -133,25 +139,69 @@ function resolveVariable(width: VariableStrokeWidth): ResolvedVariable {
   };
 }
 
-/** Width multiplier of a variable profile. Sketchy's `VariableStrokeWidth.multiplier`. */
-export function variableMultiplier(width: VariableStrokeWidth, t: number): number {
+/**
+ * Width multiplier of a variable profile. Sketchy's `VariableStrokeWidth.multiplier(at:)`.
+ * `arcLength` lets a set `wavelength` count cycles in points. Omitted, the multiplier
+ * uses `frequency` even when `wavelength` is set.
+ */
+export function variableMultiplier(
+  width: VariableStrokeWidth,
+  t: number,
+  arcLength?: number,
+): number {
   const resolved = resolveVariable(width);
-  const clamped = clamp01(t);
-  const body = noisyBody(resolved, clamped);
-  const pressure = resolved.pressure.length === 0 ? 1 : interpolate(resolved.pressure, clamped);
-  const taper = Math.min(
-    taperIn(resolved.taperStart, clamped),
-    taperOut(resolved.taperEnd, clamped),
-  );
-  const raw = body * pressure * taper;
-  const floor = resolved.taperStart > 0 || resolved.taperEnd > 0 ? 0 : resolved.minimum;
-  return Math.min(resolved.maximum, Math.max(floor, raw));
+  return evaluated(resolved, t, cycleCount(width, resolved, arcLength));
 }
 
-function noisyBody(width: ResolvedVariable, t: number): number {
+/** Noise and pressure before the taper, so a slew limit can run and the ends can still reach a point. */
+export function variableUntapered(
+  width: VariableStrokeWidth,
+  t: number,
+  arcLength: number,
+): number {
+  const resolved = resolveVariable(width);
+  return untapered(resolved, t, cycleCount(width, resolved, arcLength));
+}
+
+/** Taper multiplier in 0...1. `1` when both tapers are 0. */
+export function variableTaperFactor(width: VariableStrokeWidth, t: number): number {
+  return taperFactor(resolveVariable(width), t);
+}
+
+function cycleCount(
+  width: VariableStrokeWidth,
+  resolved: ResolvedVariable,
+  arcLength: number | undefined,
+): number {
+  if (width.wavelength !== undefined && width.wavelength > 0 && arcLength !== undefined) {
+    return Math.max(0, arcLength) / Math.max(8, width.wavelength);
+  }
+  return resolved.frequency;
+}
+
+function taperFactor(width: ResolvedVariable, t: number): number {
+  const clamped = clamp01(t);
+  if (!(width.taperStart > 0 || width.taperEnd > 0)) return 1;
+  return Math.min(taperIn(width.taperStart, clamped), taperOut(width.taperEnd, clamped));
+}
+
+function evaluated(width: ResolvedVariable, t: number, cycles: number): number {
+  const raw = untapered(width, t, cycles) * taperFactor(width, t);
+  const floor = width.taperStart > 0 || width.taperEnd > 0 ? 0 : width.minimum;
+  return Math.min(width.maximum, Math.max(floor, raw));
+}
+
+function untapered(width: ResolvedVariable, t: number, cycles: number): number {
+  const clamped = clamp01(t);
+  const body = noisyBody(width, clamped, cycles);
+  const pressure = width.pressure.length === 0 ? 1 : interpolate(width.pressure, clamped);
+  return Math.min(width.maximum, Math.max(width.minimum, body * pressure));
+}
+
+function noisyBody(width: ResolvedVariable, t: number, cycles: number): number {
   if (!(width.amount > 0)) return 1;
   if (!(width.maximum > width.minimum)) return width.minimum;
-  const noise = noiseSigned(t * width.frequency, width.seed);
+  const noise = noiseSigned(t * cycles, width.seed);
   const center = (width.minimum + width.maximum) / 2;
   const half = (width.maximum - width.minimum) / 2;
   return center + noise * half * Math.min(width.amount, 1);
@@ -220,8 +270,15 @@ export function thicknessMultiplier(profile: ThicknessProfile, t: number): numbe
 }
 
 /** Stroke width in points at `t`, before the closed-join blend. Non-empty stops ignore `strokeWidth`. */
-function rawThickness(profile: ThicknessProfile, t: number, strokeWidth: number): number {
+function rawThickness(
+  profile: ThicknessProfile,
+  t: number,
+  strokeWidth: number,
+  arcLength?: number,
+): number {
   if (profile.kind === "stops") return widthAtStops(profile.stops, t) ?? strokeWidth;
+  if (profile.kind === "variable")
+    return variableMultiplier(profile.width, t, arcLength) * strokeWidth;
   return thicknessMultiplier(profile, t) * strokeWidth;
 }
 
@@ -237,10 +294,57 @@ export function thicknessWidth(
   t: number,
   strokeWidth: number,
   closed = false,
+  arcLength?: number,
 ): number {
-  const raw = rawThickness(profile, t, strokeWidth);
+  const raw = rawThickness(profile, t, strokeWidth, arcLength);
   if (!closed || !thicknessVaries(profile)) return raw;
-  return seamBlend(raw, rawThickness(profile, 0, strokeWidth), clamp01(t), 0.06);
+  return seamBlend(raw, rawThickness(profile, 0, strokeWidth, arcLength), clamp01(t), 0.06);
+}
+
+/**
+ * Limits how fast a sequence of widths may change along a polyline.
+ * Infinite `maxDeltaPerPoint` returns `values`. Sketchy's `WidthSlew.limit`.
+ */
+export function limitWidthSlew(
+  values: readonly number[],
+  points: readonly { x: number; y: number }[],
+  closed: boolean,
+  maxDeltaPerPoint: number,
+): number[] {
+  if (values.length !== points.length || values.length <= 1 || !Number.isFinite(maxDeltaPerPoint)) {
+    return [...values];
+  }
+  const capPerPoint = Math.max(0, maxDeltaPerPoint);
+  const step = (current: number, target: number, ds: number): number => {
+    const cap = capPerPoint * Math.max(0, ds);
+    return target > current ? Math.min(target, current + cap) : Math.max(target, current - cap);
+  };
+  const distance = (start: number, end: number): number => {
+    const from = points[start];
+    const to = points[end];
+    if (!from || !to) return 0;
+    return Math.hypot(to.x - from.x, to.y - from.y);
+  };
+  const forward = [...values];
+  for (let index = 1; index < values.length; index += 1) {
+    forward[index] = step(forward[index - 1]!, values[index]!, distance(index - 1, index));
+  }
+  if (closed) {
+    const last = values.length - 1;
+    forward[0] = step(forward[last]!, forward[0]!, distance(last, 0));
+    for (let index = 1; index < values.length; index += 1) {
+      forward[index] = step(forward[index - 1]!, forward[index]!, distance(index - 1, index));
+    }
+  }
+  const backward = [...forward];
+  for (let index = values.length - 2; index >= 0; index -= 1) {
+    backward[index] = step(backward[index + 1]!, forward[index]!, distance(index, index + 1));
+  }
+  if (closed) {
+    const last = values.length - 1;
+    backward[last] = step(backward[0]!, backward[last]!, distance(last, 0));
+  }
+  return backward;
 }
 
 /** True when an open stroke should vary its width. */

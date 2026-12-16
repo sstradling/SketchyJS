@@ -595,7 +595,16 @@
           "$ref": "#/definitions/Seed"
         },
         "frequency": {
-          "type": "number"
+          "type": "number",
+          "description": "Cycles along one subpath when `wavelength` is omitted. At least 0.5."
+        },
+        "wavelength": {
+          "type": "number",
+          "description": "Points per noise cycle. Omitted uses `frequency`. A set value is at least 8. `markerBrush` defaults to 240."
+        },
+        "maxSlew": {
+          "type": "number",
+          "description": "Largest change in the width multiplier per point of arc length. Omitted or infinite leaves neighboring samples unsmoothed. `markerBrush` defaults to 0.015."
         }
       },
       "required": [

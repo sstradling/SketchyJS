@@ -21,9 +21,9 @@ export const out = renderToSvgString(sketch(rectangle(0, 0, 10, 10), { width: 10
     forbid: ["clipper2", "renderToCanvas"],
   },
   {
-    name: "core: all shapes, outlines, SVG parser (plan 12-18 KB)",
+    name: "core: all shapes, outlines, SVG parser (plan 12-18 KB, plus marker slew)",
     code: `export * from "@sketchy-js/sketchy/core";`,
-    ceiling: 18,
+    ceiling: 19,
     forbid: ["clipper2", "renderToCanvas", "renderToSvg"],
   },
   {

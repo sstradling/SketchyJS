@@ -1,4 +1,11 @@
-import type { BrushCap, BrushJoin, BrushProfile, Path, PathOp } from "../../types/index.js";
+import type {
+  BrushCap,
+  BrushJoin,
+  BrushProfile,
+  Path,
+  PathOp,
+  VariableStrokeWidth,
+} from "../../types/index.js";
 import {
   arcToCubics,
   dist,
@@ -10,7 +17,14 @@ import {
   unit,
   type Vec,
 } from "./math.js";
-import { effectiveWidth, thicknessWidth } from "./profile.js";
+import {
+  effectiveWidth,
+  limitWidthSlew,
+  seamBlend,
+  thicknessWidth,
+  variableTaperFactor,
+  variableUntapered,
+} from "./profile.js";
 
 /** A centerline sample. `outgoing` is set where the tangent breaks at a corner. */
 export interface StrokeSample {
@@ -525,6 +539,51 @@ export interface StrokeOutlineStyle {
  *
  * This is Sketchy's `StrokeToFillConverter`, including curved bevel.
  */
+/** Length of the sampled polyline. Wavelength and slew use this, not normalized `t`. */
+function sampledLength(samples: readonly StrokeSample[]): number {
+  let length = 0;
+  for (let index = 1; index < samples.length; index += 1) {
+    const from = samples[index - 1]!.point;
+    const to = samples[index]!.point;
+    length += hypot(to.x - from.x, to.y - from.y);
+  }
+  return length;
+}
+
+/**
+ * Tip-scaled noisy body, then the slew limit, then the taper.
+ * A finite `maxSlew` is the only path that reaches this. The taper stays after
+ * the limit so the ends can still reach a point.
+ */
+function slewedHalves(
+  samples: readonly StrokeSample[],
+  profile: BrushProfile,
+  variable: VariableStrokeWidth,
+  baseWidth: number,
+  closed: boolean,
+  arcLength: number,
+): number[] {
+  const body = samples.map((sample) => {
+    const multiplier = variableUntapered(variable, sample.t, arcLength);
+    const join = variableUntapered(variable, 0, arcLength);
+    const blended = closed ? seamBlend(multiplier, join, sample.t, 0.06) : multiplier;
+    const width = effectiveWidth(profile.tip, blended * baseWidth, sample.tangent);
+    return Math.max(0, width) / 2;
+  });
+  const slew = variable.maxSlew ?? Number.POSITIVE_INFINITY;
+  let halves = limitWidthSlew(
+    body,
+    samples.map((sample) => sample.point),
+    closed,
+    (slew * baseWidth) / 2,
+  ).map((half, index) => half * variableTaperFactor(variable, samples[index]!.t));
+  const join = halves[0];
+  if (closed && join !== undefined) {
+    halves = samples.map((sample, index) => seamBlend(halves[index]!, join, sample.t, 0.06));
+  }
+  return halves;
+}
+
 export function strokeToOutline(path: Path, style: StrokeOutlineStyle): Path {
   if (!(style.width > 0)) return [];
   const store = style.floatStorage !== false;
@@ -534,31 +593,42 @@ export function strokeToOutline(path: Path, style: StrokeOutlineStyle): Path {
     const samples = sampleSubpath(sub, closed);
     if (samples.length < 2) continue;
     const profile = style.profile;
+    const arcLength = sampledLength(samples);
     const halfAt = (t: number, tangent: number): number => {
       const base = profile
-        ? thicknessWidth(profile.thicknessProfile, t, style.width, closed)
+        ? thicknessWidth(profile.thicknessProfile, t, style.width, closed, arcLength)
         : style.width;
       const width = profile ? effectiveWidth(profile.tip, base, tangent) : base;
       return Math.max(0, width) / 2;
     };
+    const variable =
+      profile?.thicknessProfile.kind === "variable" ? profile.thicknessProfile.width : undefined;
+    const slewSamples = variable !== undefined && Number.isFinite(variable.maxSlew);
+    const halves =
+      slewSamples && variable && profile
+        ? slewedHalves(samples, profile, variable, style.width, closed, arcLength)
+        : undefined;
     const left: Step[] = [];
     const right: Step[] = [];
-    for (const sample of samples) {
+    for (let index = 0; index < samples.length; index += 1) {
+      const sample = samples[index]!;
+      const half = halves ? halves[index]! : halfAt(sample.t, sample.tangent);
       left.push({
         kind: "line",
-        at: offsetPoint(sample.point, sample.tangent, halfAt(sample.t, sample.tangent), 1),
+        at: offsetPoint(sample.point, sample.tangent, half, 1),
       });
       right.push({
         kind: "line",
-        at: offsetPoint(sample.point, sample.tangent, halfAt(sample.t, sample.tangent), -1),
+        at: offsetPoint(sample.point, sample.tangent, half, -1),
       });
       if (sample.outgoing !== undefined) {
+        const outgoingHalf = slewSamples ? half : halfAt(sample.t, sample.outgoing);
         appendCorner(
           sample.point,
           sample.tangent,
           sample.outgoing,
-          halfAt(sample.t, sample.tangent),
-          halfAt(sample.t, sample.outgoing),
+          half,
+          outgoingHalf,
           profile?.join ?? style.join,
           style.miterLimit,
           left,
