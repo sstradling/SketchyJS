@@ -183,6 +183,19 @@ function moveCount(ops: readonly { op: string }[]): number {
   return count;
 }
 
+/**
+ * Fill rule for a custom stroke outline. Matches Swift `SwiftUIRenderer.brushFillRule`:
+ * `.variable` and non-empty `.stops` use nonzero so two rough passes union.
+ * A uniform marker, a taper, and a curved bevel stay even-odd, so a same-winding
+ * overlap of two ribbons punches out.
+ */
+function customOutlineFillRule(profile: SketchOptions["brushProfile"]): "nonzero" | "evenodd" {
+  const thickness = profile.thicknessProfile;
+  if (thickness.kind === "variable") return "nonzero";
+  if (thickness.kind === "stops" && thickness.stops.length > 0) return "nonzero";
+  return "evenodd";
+}
+
 function applyAdvancedStroke(drawing: Drawing, o: SketchOptions): Drawing {
   const profile = o.brushProfile;
   if (profile.crayon || profile.watercolor) return drawing;
@@ -228,7 +241,7 @@ function applyAdvancedStroke(drawing: Drawing, o: SketchOptions): Drawing {
     layers.push({
       role: "stroke",
       paths: filled,
-      fillRule: "nonzero",
+      fillRule: customOutlineFillRule(profile),
       paint: layer.paint,
       ...(layer.clip ? { clip: layer.clip } : {}),
     });

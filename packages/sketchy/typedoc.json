@@ -30,6 +30,7 @@
     "src/scene/basic.ts",
     "src/scene/stickers.ts",
     "src/scene/silhouette.ts",
+    "src/scene/text.ts",
     "src/svg/index.ts",
     "src/canvas/index.ts",
     "src/animate/index.ts",

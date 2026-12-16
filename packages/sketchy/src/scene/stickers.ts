@@ -178,7 +178,7 @@ export function buildStickerScene(
       item.shape.kind === "path"
         ? bake(
             { shape: "path", outline: [], layers: sheetLayers },
-            computeSvgTransform(item.shape.d, size),
+            item.shape.fit === false ? IDENTITY : computeSvgTransform(item.shape.d, size),
           ).layers
         : sheetLayers;
     return { ...node, drawing: { ...node.drawing, layers: [...layers, ...node.drawing.layers] } };

@@ -24,6 +24,8 @@ const svg = renderToSvgString(scene);
 
 Canvas is `@sketchy-js/sketchy/canvas`. Clipper is `@sketchy-js/sketchy/stickers/clipper` and is not part of the core or SVG entry.
 
+`roughText` from `@sketchy-js/sketchy/scene/text` strokes glyph outlines. Pass a `TextFont` that returns SVG outlines and a typographic size. `brushProfile` replaces the whole brush. A later `widthStops` replaces only the thickness and keeps the tip, cap, and join. The default brush is an even round stroke. A sticker sheet behind the glyphs stays put.
+
 ## Subpaths
 
 | Import | What it is |
@@ -34,7 +36,7 @@ Canvas is `@sketchy-js/sketchy/canvas`. Clipper is `@sketchy-js/sketchy/stickers
 | `@sketchy-js/sketchy/fills` and `/fills/<name>` | fill plugins. Contour and wash are subpaths |
 | `@sketchy-js/sketchy/brushes`, `/brushes/crayon`, `/brushes/watercolor` | brushes |
 | `@sketchy-js/sketchy/stickers`, `/stickers/image`, `/stickers/clipper` | sheets and the Clipper adapter |
-| `@sketchy-js/sketchy/scene`, `/scene/basic`, `/scene/stickers`, `/scene/silhouette` | scene builders |
+| `@sketchy-js/sketchy/scene`, `/scene/basic`, `/scene/stickers`, `/scene/silhouette`, `/scene/text` | scene builders. `roughText` strokes glyph outlines with `brushProfile` |
 | `@sketchy-js/sketchy/svg` | SVG renderer |
 | `@sketchy-js/sketchy/canvas` | Canvas renderer |
 | `@sketchy-js/sketchy/animate` | frame generator |

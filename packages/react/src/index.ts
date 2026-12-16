@@ -9,8 +9,9 @@ import {
 } from "react";
 import { generateFrame, type VarianceConfig } from "@sketchy-js/sketchy/animate";
 import { sketch, type ViewOptions } from "@sketchy-js/sketchy/scene/basic";
+import { roughText, type TextFont } from "@sketchy-js/sketchy/scene/text";
 import { renderToSvgString } from "@sketchy-js/sketchy/svg";
-import type { Scene, Size } from "@sketchy-js/sketchy/types";
+import type { BrushProfile, Scene, Size, WidthStop } from "@sketchy-js/sketchy/types";
 
 type Shapes = Parameters<typeof sketch>[0];
 
@@ -141,4 +142,57 @@ export function Sketchy({ shapes, size, options, label, background }: SketchProp
   });
 }
 
-export type { ViewOptions };
+/**
+ * Props for `SketchyText`. `brushProfile` replaces the whole brush, including one
+ * already in `options`. `widthStops` is applied after that and replaces only thickness.
+ */
+export interface SketchyTextProps {
+  readonly text: string;
+  readonly font: TextFont;
+  readonly fontSize: number;
+  readonly options?: ViewOptions;
+  readonly brushProfile?: BrushProfile;
+  readonly widthStops?: readonly WidthStop[];
+  readonly label: string;
+  readonly background?: string;
+}
+
+/**
+ * Glyph outlines stroked with the view brush. The font is a `TextFont` the caller supplies.
+ * Routing: `roughText` then `brushProfile` then `widthStops`, then `SketchySvg`.
+ */
+export function SketchyText({
+  text,
+  font,
+  fontSize,
+  options,
+  brushProfile,
+  widthStops,
+  label,
+  background,
+}: SketchyTextProps): ReactElement {
+  const key = sketchValueKey({
+    text,
+    fontSize,
+    options,
+    brushProfile,
+    widthStops,
+    outline: font.outline(text, fontSize),
+    size: font.measure(text, fontSize),
+  });
+  // The dependency is `key`, the value of the arguments, so a new object with the same fields does not redraw.
+  const scene = useMemo(() => {
+    let drawn = roughText(text, font, fontSize);
+    if (options) drawn = drawn.with(options);
+    if (brushProfile) drawn = drawn.brushProfile(brushProfile);
+    if (widthStops) drawn = drawn.widthStops(widthStops);
+    return drawn.build();
+  }, [key]);
+  return createElement(SketchySvg, {
+    scene,
+    label,
+    ...(background ? { background } : {}),
+  });
+}
+
+export type { TextFont, ViewOptions };

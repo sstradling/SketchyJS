@@ -75,6 +75,10 @@
       "types": "./dist/scene/silhouette.d.ts",
       "import": "./dist/scene/silhouette.js"
     },
+    "./scene/text": {
+      "types": "./dist/scene/text.d.ts",
+      "import": "./dist/scene/text.js"
+    },
     "./svg": {
       "types": "./dist/svg.d.ts",
       "import": "./dist/svg.js"

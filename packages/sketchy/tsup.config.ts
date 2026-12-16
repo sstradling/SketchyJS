@@ -36,6 +36,7 @@ export default defineConfig({
     "scene/basic": "src/scene/basic.ts",
     "scene/stickers": "src/scene/stickers.ts",
     "scene/silhouette": "src/scene/silhouette.ts",
+    "scene/text": "src/scene/text.ts",
     svg: "src/svg/index.ts",
     canvas: "src/canvas/index.ts",
     animate: "src/animate/index.ts",

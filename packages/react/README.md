@@ -32,11 +32,13 @@ export function Card() {
 
 `useSketch` memoizes on the option values. `useSketchAnimation` memoizes the current frame and does not rebuild the scene key on every tick.
 
+`SketchyText` takes a `TextFont`, `fontSize`, and the same `options` as `Sketchy`. `brushProfile` replaces the whole brush. `widthStops` is applied after it and replaces only the thickness.
+
 ## Subpaths
 
 | Import | What it exports |
 | --- | --- |
-| `@sketchy-js/react` | `Sketchy`, `SketchySvg`, `useSketch`, `useSketchAnimation` |
+| `@sketchy-js/react` | `Sketchy`, `SketchyText`, `SketchySvg`, `useSketch`, `useSketchAnimation` |
 | `@sketchy-js/react/canvas` | `SketchyCanvas`, which calls `renderToCanvas` |
 
 ## Docs

@@ -14,6 +14,7 @@ export default defineConfig({
       },
       { find: /^@sketchy-js\/sketchy\/core\/options$/, replacement: file("core/options/index.ts") },
       { find: /^@sketchy-js\/sketchy\/scene\/basic$/, replacement: file("scene/basic.ts") },
+      { find: /^@sketchy-js\/sketchy\/scene\/text$/, replacement: file("scene/text.ts") },
       { find: /^@sketchy-js\/sketchy\/scene\/stickers$/, replacement: file("scene/stickers.ts") },
       {
         find: /^@sketchy-js\/sketchy\/scene\/silhouette$/,

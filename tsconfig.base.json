@@ -24,6 +24,7 @@
       "@sketchy-js/sketchy/scene/basic": ["packages/sketchy/src/scene/basic.ts"],
       "@sketchy-js/sketchy/scene/stickers": ["packages/sketchy/src/scene/stickers.ts"],
       "@sketchy-js/sketchy/scene/silhouette": ["packages/sketchy/src/scene/silhouette.ts"],
+      "@sketchy-js/sketchy/scene/text": ["packages/sketchy/src/scene/text.ts"],
       "@sketchy-js/sketchy/svg": ["packages/sketchy/src/svg/index.ts"],
       "@sketchy-js/sketchy/canvas": ["packages/sketchy/src/canvas/index.ts"],
       "@sketchy-js/sketchy/animate": ["packages/sketchy/src/animate/index.ts"],
