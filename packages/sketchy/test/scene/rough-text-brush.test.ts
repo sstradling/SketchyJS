@@ -10,7 +10,7 @@ import {
   markerBrush,
 } from "@sketchy-js/sketchy/core/options";
 import { roughText, type TextFont } from "@sketchy-js/sketchy/scene/text";
-import type { DrawLayer, Scene, StickerBacking } from "@sketchy-js/sketchy/types";
+import type { DrawLayer, Path, PathOp, Scene, StickerBacking } from "@sketchy-js/sketchy/types";
 
 interface GlyphCommand {
   type: string;
@@ -118,9 +118,9 @@ function fredokaFont(): TextFont {
   };
 }
 
-/** The Swift letter: "O", stroke 8, clear fill, no roughness, seed 11. */
-function letter() {
-  return roughText("O", fredokaFont(), 72).with({
+/** Stroke 8, clear fill, no roughness, seed 11. */
+function ink(text: string) {
+  return roughText(text, fredokaFont(), 72).with({
     seed: 11n,
     roughness: 0,
     bowing: 0,
@@ -130,6 +130,11 @@ function letter() {
     fillStyle: "solid",
     fillColor: [0, 0, 0, 0],
   });
+}
+
+/** The Swift letter: "O". */
+function letter() {
+  return ink("O");
 }
 
 function layersOf(scene: Scene): readonly DrawLayer[] {
@@ -192,7 +197,7 @@ describe("RoughText brush profile", () => {
     const outlines = flatLayers.filter((layer) => layer.role === "stroke");
     expect(outlines.length).toBeGreaterThan(0);
     expect(
-      outlines.every((layer) => layer.strokeWidth === undefined && layer.fillRule === "nonzero"),
+      outlines.every((layer) => layer.strokeWidth === undefined && layer.fillRule === "evenodd"),
     ).toBe(true);
     expect(fingerprint(flatLayers)).not.toBe(fingerprint(layersOf(letter().build())));
 
@@ -281,4 +286,142 @@ describe("RoughText brush profile", () => {
     expect(fingerprint(markedLayers.ink)).toBe(fingerprint(layersOf(markedInk.build())));
     expect(fingerprint(markedLayers.ink)).not.toBe(fingerprint(layersOf(letter().build())));
   });
+
+  it("fills uniform marker overlaps on Fredoka e and B even-odd", () => {
+    for (const text of ["e", "B"]) {
+      const flat = layersOf(ink(text).brushProfile(markerBrush()).build());
+      const outlines = flat.filter(
+        (layer) => layer.role === "stroke" && layer.strokeWidth === undefined,
+      );
+      expect(outlines.length, text).toBeGreaterThan(0);
+      expect(
+        outlines.every((layer) => layer.fillRule === "evenodd"),
+        text,
+      ).toBe(true);
+      const overlaps = outlines.reduce(
+        (count, layer) =>
+          count + layer.paths.reduce((sum, path) => sum + sameWindingOverlaps(path), 0),
+        0,
+      );
+      expect(overlaps, text).toBeGreaterThan(0);
+
+      const variable = layersOf(
+        ink(text)
+          .brushProfile(markerBrush({ variation: 0.9, minimum: 0.2, maximum: 1.6, seed: 5n }))
+          .build(),
+      );
+      const ribbons = variable.filter(
+        (layer) => layer.role === "stroke" && layer.strokeWidth === undefined,
+      );
+      expect(
+        ribbons.every((layer) => layer.fillRule === "nonzero"),
+        text,
+      ).toBe(true);
+    }
+  });
 });
+
+interface SamplePoint {
+  x: number;
+  y: number;
+}
+
+/** Points covered by an even, non-zero number of ribbon loops. Nonzero fills them; even-odd does not. */
+function sameWindingOverlaps(path: Path): number {
+  const rings = ringsOf(path);
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  for (const ring of rings) {
+    for (const point of ring) {
+      minX = Math.min(minX, point.x);
+      minY = Math.min(minY, point.y);
+      maxX = Math.max(maxX, point.x);
+      maxY = Math.max(maxY, point.y);
+    }
+  }
+  if (!Number.isFinite(minX)) return 0;
+  let overlaps = 0;
+  for (let y = Math.floor(minY); y <= maxY; y += 1) {
+    for (let x = Math.floor(minX); x <= maxX; x += 1) {
+      const winding = windingAt(rings, x + 0.5, y + 0.5);
+      if (winding !== 0 && Math.abs(winding) % 2 === 0) overlaps += 1;
+    }
+  }
+  return overlaps;
+}
+
+function ringsOf(path: Path): SamplePoint[][] {
+  const rings: SamplePoint[][] = [];
+  let current: SamplePoint[] = [];
+  let cursor: SamplePoint | undefined;
+  let start: SamplePoint | undefined;
+  const flush = (): void => {
+    if (current.length > 1) rings.push(current);
+    current = [];
+  };
+  for (const op of path) {
+    if (op.op === "M") {
+      flush();
+      cursor = { x: op.x, y: op.y };
+      start = cursor;
+      current = [cursor];
+      continue;
+    }
+    if (op.op === "Z") {
+      if (start) current.push(start);
+      flush();
+      cursor = start;
+      continue;
+    }
+    if (!cursor) continue;
+    const next = samplesOf(op, cursor);
+    current.push(...next);
+    cursor = next[next.length - 1];
+  }
+  flush();
+  return rings;
+}
+
+function samplesOf(
+  op: Exclude<PathOp, { op: "M" } | { op: "Z" }>,
+  from: SamplePoint,
+): SamplePoint[] {
+  const steps = 8;
+  const out: SamplePoint[] = [];
+  for (let i = 1; i <= steps; i += 1) {
+    const t = i / steps;
+    const u = 1 - t;
+    if (op.op === "L") {
+      out.push({ x: op.x, y: op.y });
+      break;
+    }
+    if (op.op === "Q") {
+      out.push({
+        x: u * u * from.x + 2 * u * t * op.cx + t * t * op.x,
+        y: u * u * from.y + 2 * u * t * op.cy + t * t * op.y,
+      });
+    } else {
+      out.push({
+        x: u * u * u * from.x + 3 * u * u * t * op.c1x + 3 * u * t * t * op.c2x + t * t * t * op.x,
+        y: u * u * u * from.y + 3 * u * u * t * op.c1y + 3 * u * t * t * op.c2y + t * t * t * op.y,
+      });
+    }
+  }
+  return out;
+}
+
+function windingAt(rings: readonly SamplePoint[][], x: number, y: number): number {
+  let winding = 0;
+  for (const poly of rings) {
+    for (let i = 0, j = poly.length - 1; i < poly.length; j = i, i += 1) {
+      const a = poly[j]!;
+      const b = poly[i]!;
+      if (a.y > y === b.y > y) continue;
+      const at = a.x + ((y - a.y) * (b.x - a.x)) / (b.y - a.y);
+      if (x < at) winding += b.y > a.y ? 1 : -1;
+    }
+  }
+  return winding;
+}
