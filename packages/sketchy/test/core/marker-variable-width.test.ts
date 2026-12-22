@@ -2,12 +2,16 @@ import { describe, expect, it } from "vitest";
 import {
   DEFAULT_MARKER_MAX_SLEW,
   DEFAULT_MARKER_WAVELENGTH,
+  DEFAULT_MINIMUM_THICKNESS,
+  MARKER_VARIANCE_SCALE,
+  defaultBrushProfile,
   markerBrush,
   variableStrokeWidth,
 } from "@sketchy-js/sketchy/core/options";
 import type { Path, VariableStrokeWidth } from "@sketchy-js/sketchy/types";
 import {
   limitWidthSlew,
+  resolvedVariableStrokeWidth,
   strokeToOutline,
   variableMultiplier,
 } from "../../src/core/stroke/index.js";
@@ -82,6 +86,18 @@ describe("marker variable width", () => {
     expect(width.wavelength).toBe(DEFAULT_MARKER_WAVELENGTH);
     expect(width.maxSlew).toBe(DEFAULT_MARKER_MAX_SLEW);
     expect(width.frequency).toBeCloseTo(3, 4);
+    expect(MARKER_VARIANCE_SCALE).toBeCloseTo(0.05, 4);
+    // variation 0.4 resolves to [0.6, 1.4]. Scale 0.05 stores [0.98, 1.02].
+    expect(width.minimum).toBeCloseTo(0.98, 4);
+    expect(width.maximum).toBeCloseTo(1.02, 4);
+    expect(width.taperStart).toBe(0);
+    expect(width.taperEnd).toBe(0);
+    expect(markerBrush({ variation: 0.4, seed: 6n }).minimumThickness).toBe(
+      DEFAULT_MINIMUM_THICKNESS,
+    );
+    expect(markerBrush().minimumThickness).toBe(DEFAULT_MINIMUM_THICKNESS);
+    expect(markerBrush({ variation: 0, seed: 99n }).thicknessProfile).toEqual({ kind: "uniform" });
+    expect(markerBrush({ minimum: 1, maximum: 1 }).thicknessProfile).toEqual({ kind: "uniform" });
 
     const previous = variableOf(
       markerBrush({
@@ -94,7 +110,6 @@ describe("marker variable width", () => {
     );
     expect(previous.wavelength).toBeUndefined();
     expect(previous.maxSlew).toBe(Number.POSITIVE_INFINITY);
-    expect(variableMultiplier(previous, 0.35)).toBeCloseTo(variableMultiplier(width, 0.35), 4);
   });
 
   it("keeps a short contour quieter than per-contour frequency", () => {
@@ -135,6 +150,7 @@ describe("marker variable width", () => {
       taperStart: 0.12,
       taperEnd: 0.16,
       seed: 19n,
+      minimumThickness: 0,
     });
     const drawn = pointsOf(
       outline(
@@ -189,5 +205,65 @@ describe("marker variable width", () => {
     expect(pointsOf(outline(limited, square, 8))).not.toEqual(
       pointsOf(outline(unlimited, square, 8)),
     );
+  });
+
+  it("keeps a direct variable profile on the full span and a default brush at floor 0", () => {
+    const width = variableStrokeWidth({ variation: 0.4, seed: 7n });
+    const resolved = resolvedVariableStrokeWidth(width);
+    expect(resolved.minimum).toBeCloseTo(0.6, 4);
+    expect(resolved.maximum).toBeCloseTo(1.4, 4);
+    expect(defaultBrushProfile().minimumThickness).toBeUndefined();
+  });
+
+  it("keeps a horizontal bar and a tapered end above the marker floor", () => {
+    const stroke = 20;
+    const floor = stroke * DEFAULT_MINIMUM_THICKNESS;
+    const horizontal = outline(
+      markerBrush(),
+      [
+        { op: "M", x: 0, y: 80 },
+        { op: "L", x: 240, y: 80 },
+      ],
+      stroke,
+    );
+    const vertical = outline(
+      markerBrush(),
+      [
+        { op: "M", x: 80, y: 0 },
+        { op: "L", x: 80, y: 240 },
+      ],
+      stroke,
+    );
+    const spread = (path: Path, axis: "x" | "y"): number => {
+      const values = pointsOf(path).map((point) => point[axis]);
+      return Math.max(...values) - Math.min(...values);
+    };
+    expect(spread(horizontal, "y")).toBeGreaterThan(floor + 4);
+    expect(spread(vertical, "x")).toBeGreaterThanOrEqual(floor - 0.05);
+    expect(spread(vertical, "x")).toBeLessThan(stroke * 0.35);
+
+    const tapered = markerBrush({
+      variation: 1,
+      minimum: 0.25,
+      maximum: 1.45,
+      taperStart: 0.2,
+      taperEnd: 0.2,
+      seed: 19n,
+    });
+    const drawn = pointsOf(
+      outline(
+        tapered,
+        [
+          { op: "M", x: 0, y: 80 },
+          { op: "L", x: 240, y: 80 },
+        ],
+        stroke,
+      ),
+    );
+    const end = drawn.filter((point) => point.x > 236);
+    expect(end.length).toBeGreaterThan(0);
+    const endSpread =
+      Math.max(...end.map((point) => point.y)) - Math.min(...end.map((point) => point.y));
+    expect(endSpread).toBeGreaterThanOrEqual(floor - 0.05);
   });
 });

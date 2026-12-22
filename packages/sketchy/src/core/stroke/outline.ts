@@ -604,15 +604,20 @@ export function strokeToOutline(path: Path, style: StrokeOutlineStyle): Path {
     const variable =
       profile?.thicknessProfile.kind === "variable" ? profile.thicknessProfile.width : undefined;
     const slewSamples = variable !== undefined && Number.isFinite(variable.maxSlew);
-    const halves =
+    let halves =
       slewSamples && variable && profile
         ? slewedHalves(samples, profile, variable, style.width, closed, arcLength)
-        : undefined;
+        : samples.map((sample) => halfAt(sample.t, sample.tangent));
+    const floor = profile?.minimumThickness ?? 0;
+    if (floor > 0) {
+      const floorHalf = (floor * style.width) / 2;
+      halves = halves.map((half) => Math.max(half, floorHalf));
+    }
     const left: Step[] = [];
     const right: Step[] = [];
     for (let index = 0; index < samples.length; index += 1) {
       const sample = samples[index]!;
-      const half = halves ? halves[index]! : halfAt(sample.t, sample.tangent);
+      const half = halves[index]!;
       left.push({
         kind: "line",
         at: offsetPoint(sample.point, sample.tangent, half, 1),

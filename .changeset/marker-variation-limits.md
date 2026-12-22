@@ -3,4 +3,4 @@
 "@sketchy-js/react": minor
 ---
 
-`markerBrush` limits variable width with a 240-point wavelength and a 0.015 slew so a short contour does not turn splotchy. The taper is applied after the slew. A direct `variableStrokeWidth` stays unlimited. These Swift defaults are not approved yet and may change.
+`markerBrush` limits variable width with a 240-point wavelength, a 0.015 slew, a 0.05 variance scale, and a minimum thickness of 0.16 of `strokeWidth`. The taper is applied after the slew, and the floor is applied after the taper. A direct `variableStrokeWidth` stays unlimited.

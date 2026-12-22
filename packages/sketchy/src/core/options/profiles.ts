@@ -1,4 +1,11 @@
-import { DEFAULT_MARKER_MAX_SLEW, DEFAULT_MARKER_WAVELENGTH } from "../stroke/profile.js";
+import {
+  DEFAULT_MARKER_MAX_SLEW,
+  DEFAULT_MARKER_WAVELENGTH,
+  DEFAULT_MINIMUM_THICKNESS,
+  MARKER_VARIANCE_SCALE,
+  scaleVariableStrokeWidth,
+  variableChangesWidth,
+} from "../stroke/profile.js";
 import type {
   BrushCap,
   BrushJoin,
@@ -67,6 +74,16 @@ export interface MarkerBrushOptions {
    * `Infinity` does not smooth neighboring samples.
    */
   maxSlew?: number;
+  /**
+   * Fraction of the resolved span to keep. Omitted uses 0.05. `1` keeps the full span.
+   * Applied only by `markerBrush`, not by `variableStrokeWidth`.
+   */
+  varianceScale?: number;
+  /**
+   * Painted width floor as a fraction of `strokeWidth`, after the flat tip and the taper.
+   * Omitted uses 0.16. `0` disables the floor.
+   */
+  minimumThickness?: number;
 }
 
 /** Arguments for a direct `VariableStrokeWidth`. Defaults are unlimited: no wavelength, no slew. */
@@ -119,36 +136,40 @@ export function variableStrokeWidth(options: VariableStrokeWidthOptions = {}): V
 /**
  * `BrushProfile.marker`. With no width change this is a flat tip, butt caps,
  * bevel joins, and an even width. Any variation, bound, taper, or pressure
- * stores `ThicknessProfile.variable` on that same tip, with a 240-point
- * wavelength and a 0.015 slew unless the caller sets them.
- * Swift's marker defaults are not approved yet and may change.
+ * that actually changes the width stores `ThicknessProfile.variable` on that
+ * same tip, with a 240-point wavelength, a 0.015 slew, and a variance scale
+ * of 0.05 unless the caller sets them. The painted width stays at least 0.16
+ * of `strokeWidth` unless `minimumThickness` is set.
  */
 export function markerBrush(options?: MarkerBrushOptions): BrushProfile {
+  const floor = Math.max(0, options?.minimumThickness ?? DEFAULT_MINIMUM_THICKNESS);
   const base = {
     tip: { ...FLAT },
     cap: "butt" as const,
     join: "bevel" as const,
     opacityProfile: { kind: "uniform" as const },
+    minimumThickness: floor,
   };
-  if (!markerChangesWidth(options)) return { ...base, thicknessProfile: { kind: "uniform" } };
+  const width = scaleVariableStrokeWidth(
+    variableStrokeWidth({
+      variation: options?.variation ?? 0,
+      ...(options?.minimum !== undefined ? { minimum: options.minimum } : {}),
+      ...(options?.maximum !== undefined ? { maximum: options.maximum } : {}),
+      taperStart: options?.taperStart ?? 0,
+      taperEnd: options?.taperEnd ?? 0,
+      pressure: options?.pressure ?? [],
+      seed: options?.seed ?? 1n,
+      frequency: options?.frequency ?? 3,
+      wavelength:
+        options?.wavelength === undefined ? DEFAULT_MARKER_WAVELENGTH : options.wavelength,
+      maxSlew: options?.maxSlew === undefined ? DEFAULT_MARKER_MAX_SLEW : options.maxSlew,
+    }),
+    options?.varianceScale ?? MARKER_VARIANCE_SCALE,
+  );
+  if (!variableChangesWidth(width)) return { ...base, thicknessProfile: { kind: "uniform" } };
   return {
     ...base,
-    thicknessProfile: {
-      kind: "variable",
-      width: variableStrokeWidth({
-        variation: options?.variation ?? 0,
-        ...(options?.minimum !== undefined ? { minimum: options.minimum } : {}),
-        ...(options?.maximum !== undefined ? { maximum: options.maximum } : {}),
-        taperStart: options?.taperStart ?? 0,
-        taperEnd: options?.taperEnd ?? 0,
-        pressure: options?.pressure ?? [],
-        seed: options?.seed ?? 1n,
-        frequency: options?.frequency ?? 3,
-        wavelength:
-          options?.wavelength === undefined ? DEFAULT_MARKER_WAVELENGTH : options.wavelength,
-        maxSlew: options?.maxSlew === undefined ? DEFAULT_MARKER_MAX_SLEW : options.maxSlew,
-      }),
-    },
+    thicknessProfile: { kind: "variable", width },
   };
 }
 
@@ -223,14 +244,6 @@ export function profileWithThickness(
   thicknessProfile: ThicknessProfile,
 ): BrushProfile {
   return { ...copyBrushProfile(profile), thicknessProfile };
-}
-
-function markerChangesWidth(options: MarkerBrushOptions | undefined): boolean {
-  if (!options) return false;
-  if ((options.variation ?? 0) !== 0) return true;
-  if (options.minimum !== undefined || options.maximum !== undefined) return true;
-  if ((options.taperStart ?? 0) !== 0 || (options.taperEnd ?? 0) !== 0) return true;
-  return (options.pressure?.length ?? 0) > 0;
 }
 
 function thicknessChanges(profile: ThicknessProfile): boolean {

@@ -70,6 +70,12 @@ export interface VariableStrokeWidth {
    * `markerBrush` defaults to 0.015.
    */
   maxSlew?: number;
+  /**
+   * Fraction of `[minimum, maximum]` the noise uses. Omitted is inferred:
+   * variation alone uses the whole span, and explicit bounds use `variation`.
+   * `markerBrush` stores this so a later variance scale keeps the same amount.
+   */
+  amount?: number;
 }
 
 export interface OpacityNoise {
@@ -129,6 +135,11 @@ export interface BrushProfile {
   opacityProfile: OpacityProfile;
   crayon?: CrayonStyle;
   watercolor?: WatercolorStyle;
+  /**
+   * Painted width floor, as a fraction of `strokeWidth`, after the tip and the taper.
+   * Omitted or `0` leaves the width unchanged. `markerBrush` defaults to 0.16.
+   */
+  minimumThickness?: number;
 }
 
 export type StickerEdge =

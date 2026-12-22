@@ -17,6 +17,7 @@ export {
   thicknessMultiplier,
   thicknessVaries,
   thicknessWidth,
+  resolvedVariableStrokeWidth,
   variableMultiplier,
   variableTaperFactor,
   variableUntapered,

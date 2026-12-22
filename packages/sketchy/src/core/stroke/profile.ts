@@ -104,6 +104,12 @@ export const DEFAULT_MARKER_WAVELENGTH = 240;
 /** Slew `markerBrush` uses when `maxSlew` is omitted. */
 export const DEFAULT_MARKER_MAX_SLEW = 0.015;
 
+/** Fraction of the resolved span `markerBrush` keeps. */
+export const MARKER_VARIANCE_SCALE = 0.05;
+
+/** Painted-width floor `markerBrush` uses, as a fraction of `strokeWidth`. */
+export const DEFAULT_MINIMUM_THICKNESS = 0.16;
+
 /**
  * Resolves the public `VariableStrokeWidth` arguments the way Swift's initializer does.
  * `amount` is how much of `[minimum, maximum]` the noise uses. Variation alone is the
@@ -115,7 +121,13 @@ function resolveVariable(width: VariableStrokeWidth): ResolvedVariable {
   let minimum = 1;
   let maximum = 1;
   let amount = 0;
-  if (explicit || variation > 0) {
+  if (width.amount !== undefined && explicit) {
+    const lower = width.minimum ?? 1;
+    const upper = width.maximum ?? 1;
+    minimum = Math.max(0, Math.min(lower, upper));
+    maximum = Math.max(minimum, Math.max(lower, upper));
+    amount = Math.min(1, Math.max(0, width.amount));
+  } else if (explicit || variation > 0) {
     const lower = width.minimum ?? 1 - variation;
     const upper = width.maximum ?? 1 + variation;
     minimum = Math.max(0, Math.min(lower, upper));
@@ -137,6 +149,50 @@ function resolveVariable(width: VariableStrokeWidth): ResolvedVariable {
     seed: BigInt(width.seed),
     frequency: Math.max(0.5, width.frequency),
   };
+}
+
+/** Resolved bounds and amount, matching Swift's stored `VariableStrokeWidth` fields. */
+export function resolvedVariableStrokeWidth(width: VariableStrokeWidth): {
+  amount: number;
+  minimum: number;
+  maximum: number;
+} {
+  const resolved = resolveVariable(width);
+  return { amount: resolved.amount, minimum: resolved.minimum, maximum: resolved.maximum };
+}
+
+/**
+ * Pulls `[minimum, maximum]` toward its center. `scale` 1 leaves the span.
+ * `amount` stays the same. Sketchy's `VariableStrokeWidth.scaledVariance`.
+ */
+export function scaleVariableStrokeWidth(
+  width: VariableStrokeWidth,
+  scale: number,
+): VariableStrokeWidth {
+  const resolved = resolveVariable(width);
+  const clamped = Math.min(1, Math.max(0, scale));
+  if (!(resolved.amount > 0) || !(resolved.maximum > resolved.minimum) || !(clamped < 1)) {
+    return width;
+  }
+  const center = (resolved.minimum + resolved.maximum) / 2;
+  const usedHalf =
+    ((resolved.maximum - resolved.minimum) / 2) * Math.min(resolved.amount, 1) * clamped;
+  const storedHalf = usedHalf / Math.min(resolved.amount, 1);
+  const minimum = Math.max(0, center - storedHalf);
+  return {
+    ...width,
+    amount: resolved.amount,
+    minimum,
+    maximum: Math.max(minimum, center + storedHalf),
+  };
+}
+
+/** True when the multiplier is not identically 1. Sketchy's `changesWidth`. */
+export function variableChangesWidth(width: VariableStrokeWidth): boolean {
+  const resolved = resolveVariable(width);
+  if (resolved.taperStart > 0 || resolved.taperEnd > 0 || resolved.pressure.length > 0) return true;
+  if (resolved.amount <= 0) return false;
+  return Math.abs(resolved.minimum - 1) > 0.000001 || Math.abs(resolved.maximum - 1) > 0.000001;
 }
 
 /**
