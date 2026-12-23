@@ -98,6 +98,26 @@ describe("marker variable width", () => {
     expect(markerBrush().minimumThickness).toBe(DEFAULT_MINIMUM_THICKNESS);
     expect(markerBrush({ variation: 0, seed: 99n }).thicknessProfile).toEqual({ kind: "uniform" });
     expect(markerBrush({ minimum: 1, maximum: 1 }).thicknessProfile).toEqual({ kind: "uniform" });
+    expect(markerBrush({ variation: -0.4, seed: 6n }).thicknessProfile).toEqual({
+      kind: "uniform",
+    });
+
+    // A scale below 0 clamps to 0, which collapses [0.6, 1.4] to the center.
+    // That span is identically 1, so the marker stays uniform.
+    expect(markerBrush({ variation: 0.4, seed: 6n, varianceScale: -1 })).toEqual(
+      markerBrush({ variation: 0.4, seed: 6n, varianceScale: 0 }),
+    );
+    expect(markerBrush({ variation: 0.4, seed: 6n, varianceScale: -1 }).thicknessProfile).toEqual({
+      kind: "uniform",
+    });
+    // A scale above 1 clamps to 1 and keeps the full resolved span.
+    const full = variableOf(markerBrush({ variation: 0.4, seed: 6n, varianceScale: 2 }));
+    expect(markerBrush({ variation: 0.4, seed: 6n, varianceScale: 2 })).toEqual(
+      markerBrush({ variation: 0.4, seed: 6n, varianceScale: 1 }),
+    );
+    const fullSpan = resolvedVariableStrokeWidth(full);
+    expect(fullSpan.minimum).toBeCloseTo(0.6, 4);
+    expect(fullSpan.maximum).toBeCloseTo(1.4, 4);
 
     const previous = variableOf(
       markerBrush({
