@@ -1,3 +1,11 @@
+import {
+  DEFAULT_MARKER_MAX_SLEW,
+  DEFAULT_MARKER_WAVELENGTH,
+  DEFAULT_MINIMUM_THICKNESS,
+  MARKER_VARIANCE_SCALE,
+  scaleVariableStrokeWidth,
+  variableChangesWidth,
+} from "../stroke/profile.js";
 import type {
   BrushCap,
   BrushJoin,
@@ -6,6 +14,7 @@ import type {
   CrayonStyle,
   Seed,
   ThicknessProfile,
+  VariableStrokeWidth,
 } from "../../types/index.js";
 
 const CIRCULAR: BrushTip = { roundness: 1, angle: 0, directionSensitive: false };
@@ -53,40 +62,127 @@ export interface MarkerBrushOptions {
   pressure?: readonly number[];
   /** Stable noise seed. Default 1. */
   seed?: Seed;
-  /** Noise cycles along the stroke. Default 3. */
+  /** Cycles along one subpath when `wavelength` is omitted. Default 3. */
   frequency?: number;
+  /**
+   * Points per noise cycle. Omitted uses 240. `null` keeps `frequency`
+   * and is the earlier per-contour noise.
+   */
+  wavelength?: number | null;
+  /**
+   * Largest multiplier change per point of arc length. Omitted uses 0.015.
+   * `Infinity` does not smooth neighboring samples.
+   */
+  maxSlew?: number;
+  /**
+   * Fraction of the resolved span to keep. Omitted uses 0.05. `1` keeps the full span.
+   * Applied only by `markerBrush`, not by `variableStrokeWidth`.
+   */
+  varianceScale?: number;
+  /**
+   * Painted width floor as a fraction of `strokeWidth`, after the flat tip and the taper.
+   * Omitted uses 0.16. `0` disables the floor.
+   */
+  minimumThickness?: number;
+}
+
+/** Arguments for a direct `VariableStrokeWidth`. Defaults are unlimited: no wavelength, no slew. */
+export interface VariableStrokeWidthOptions {
+  variation?: number;
+  minimum?: number;
+  maximum?: number;
+  taperStart?: number;
+  taperEnd?: number;
+  pressure?: readonly number[];
+  seed?: Seed;
+  frequency?: number;
+  /** `null` or omitted uses `frequency`. A number is clamped to at least 8. */
+  wavelength?: number | null;
+  /** Omitted is infinite, so neighboring samples are not smoothed. */
+  maxSlew?: number;
+}
+
+/**
+ * A direct variable profile. `wavelength` stays omitted and `maxSlew` is infinite,
+ * so the outline keeps per-contour `frequency` and skips the slew limit.
+ * `markerBrush` is the one that defaults those two to 240 and 0.015.
+ */
+export function variableStrokeWidth(options: VariableStrokeWidthOptions = {}): VariableStrokeWidth {
+  const variation = Math.min(1, Math.max(0, options.variation ?? 0));
+  const bounds = clampedBounds(options.minimum, options.maximum, variation);
+  const wavelength =
+    options.wavelength === undefined || options.wavelength === null
+      ? undefined
+      : Math.max(8, options.wavelength);
+  const maxSlew =
+    options.maxSlew === undefined
+      ? Number.POSITIVE_INFINITY
+      : options.maxSlew < 0
+        ? 0
+        : options.maxSlew;
+  return {
+    variation,
+    ...(bounds ? { minimum: bounds.minimum, maximum: bounds.maximum } : {}),
+    taperStart: Math.min(1, Math.max(0, options.taperStart ?? 0)),
+    taperEnd: Math.min(1, Math.max(0, options.taperEnd ?? 0)),
+    pressure: options.pressure ?? [],
+    seed: options.seed ?? 1n,
+    frequency: Math.max(0.5, options.frequency ?? 3),
+    ...(wavelength !== undefined ? { wavelength } : {}),
+    maxSlew,
+  };
 }
 
 /**
  * `BrushProfile.marker`. With no width change this is a flat tip, butt caps,
  * bevel joins, and an even width. Any variation, bound, taper, or pressure
- * stores `ThicknessProfile.variable` on that same tip.
+ * that actually changes the width stores `ThicknessProfile.variable` on that
+ * same tip, with a 240-point wavelength, a 0.015 slew, and a variance scale
+ * of 0.05 unless the caller sets them. The painted width stays at least 0.16
+ * of `strokeWidth` unless `minimumThickness` is set.
  */
 export function markerBrush(options?: MarkerBrushOptions): BrushProfile {
+  const floor = Math.max(0, options?.minimumThickness ?? DEFAULT_MINIMUM_THICKNESS);
   const base = {
     tip: { ...FLAT },
     cap: "butt" as const,
     join: "bevel" as const,
     opacityProfile: { kind: "uniform" as const },
+    minimumThickness: floor,
   };
-  if (!markerChangesWidth(options)) return { ...base, thicknessProfile: { kind: "uniform" } };
-  const variation = options?.variation ?? 0;
+  const width = scaleVariableStrokeWidth(
+    variableStrokeWidth({
+      variation: options?.variation ?? 0,
+      ...(options?.minimum !== undefined ? { minimum: options.minimum } : {}),
+      ...(options?.maximum !== undefined ? { maximum: options.maximum } : {}),
+      taperStart: options?.taperStart ?? 0,
+      taperEnd: options?.taperEnd ?? 0,
+      pressure: options?.pressure ?? [],
+      seed: options?.seed ?? 1n,
+      frequency: options?.frequency ?? 3,
+      wavelength:
+        options?.wavelength === undefined ? DEFAULT_MARKER_WAVELENGTH : options.wavelength,
+      maxSlew: options?.maxSlew === undefined ? DEFAULT_MARKER_MAX_SLEW : options.maxSlew,
+    }),
+    options?.varianceScale ?? MARKER_VARIANCE_SCALE,
+  );
+  if (!variableChangesWidth(width)) return { ...base, thicknessProfile: { kind: "uniform" } };
   return {
     ...base,
-    thicknessProfile: {
-      kind: "variable",
-      width: {
-        variation,
-        ...(options?.minimum !== undefined ? { minimum: options.minimum } : {}),
-        ...(options?.maximum !== undefined ? { maximum: options.maximum } : {}),
-        taperStart: options?.taperStart ?? 0,
-        taperEnd: options?.taperEnd ?? 0,
-        pressure: options?.pressure ?? [],
-        seed: options?.seed ?? 1n,
-        frequency: options?.frequency ?? 3,
-      },
-    },
+    thicknessProfile: { kind: "variable", width },
   };
+}
+
+function clampedBounds(
+  minimum: number | undefined,
+  maximum: number | undefined,
+  variation: number,
+): { minimum: number; maximum: number } | undefined {
+  if (minimum === undefined && maximum === undefined) return undefined;
+  const lower = minimum ?? 1 - variation;
+  const upper = maximum ?? 1 + variation;
+  const low = Math.max(0, Math.min(lower, upper));
+  return { minimum: low, maximum: Math.max(low, Math.max(lower, upper)) };
 }
 
 /** `BrushProfile.crayon`. `overrides` replace the Swift default crayon fields. */
@@ -148,14 +244,6 @@ export function profileWithThickness(
   thicknessProfile: ThicknessProfile,
 ): BrushProfile {
   return { ...copyBrushProfile(profile), thicknessProfile };
-}
-
-function markerChangesWidth(options: MarkerBrushOptions | undefined): boolean {
-  if (!options) return false;
-  if ((options.variation ?? 0) !== 0) return true;
-  if (options.minimum !== undefined || options.maximum !== undefined) return true;
-  if ((options.taperStart ?? 0) !== 0 || (options.taperEnd ?? 0) !== 0) return true;
-  return (options.pressure?.length ?? 0) > 0;
 }
 
 function thicknessChanges(profile: ThicknessProfile): boolean {

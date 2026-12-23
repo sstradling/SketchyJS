@@ -17,9 +17,16 @@ export {
   crayonBrush,
   defaultBrushProfile,
   markerBrush,
+  variableStrokeWidth,
   profileWithCap,
   profileWithJoin,
   profileWithThickness,
 } from "./profiles.js";
-export type { MarkerBrushOptions } from "./profiles.js";
+export type { MarkerBrushOptions, VariableStrokeWidthOptions } from "./profiles.js";
+export {
+  DEFAULT_MARKER_MAX_SLEW,
+  DEFAULT_MARKER_WAVELENGTH,
+  DEFAULT_MINIMUM_THICKNESS,
+  MARKER_VARIANCE_SCALE,
+} from "../stroke/profile.js";
 export { resolveSketchOptions } from "./resolve.js";

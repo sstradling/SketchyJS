@@ -57,7 +57,25 @@ export interface VariableStrokeWidth {
   taperEnd: number;
   pressure: readonly number[];
   seed: Seed;
+  /** Cycles along one subpath when `wavelength` is omitted. At least 0.5. */
   frequency: number;
+  /**
+   * Points per noise cycle. Omitted uses `frequency`.
+   * A set value is at least 8. `markerBrush` defaults to 240.
+   */
+  wavelength?: number;
+  /**
+   * Largest change in the width multiplier per point of arc length.
+   * Omitted or infinite leaves neighboring samples unsmoothed.
+   * `markerBrush` defaults to 0.015.
+   */
+  maxSlew?: number;
+  /**
+   * Fraction of `[minimum, maximum]` the noise uses. Omitted is inferred:
+   * variation alone uses the whole span, and explicit bounds use `variation`.
+   * `markerBrush` stores this so a later variance scale keeps the same amount.
+   */
+  amount?: number;
 }
 
 export interface OpacityNoise {
@@ -117,6 +135,11 @@ export interface BrushProfile {
   opacityProfile: OpacityProfile;
   crayon?: CrayonStyle;
   watercolor?: WatercolorStyle;
+  /**
+   * Painted width floor, as a fraction of `strokeWidth`, after the tip and the taper.
+   * Omitted or `0` leaves the width unchanged. `markerBrush` defaults to 0.16.
+   */
+  minimumThickness?: number;
 }
 
 export type StickerEdge =

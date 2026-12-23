@@ -4,7 +4,10 @@ export type { StrokeOutlineStyle, StrokeSample } from "./outline.js";
 export { opacityRibbon, ribbonPieces } from "./ribbon.js";
 export type { RibbonPiece } from "./ribbon.js";
 export {
+  DEFAULT_MARKER_MAX_SLEW,
+  DEFAULT_MARKER_WAVELENGTH,
   effectiveWidth,
+  limitWidthSlew,
   noiseSigned,
   noiseUnit,
   noiseUnitPeriodic,
@@ -14,4 +17,8 @@ export {
   thicknessMultiplier,
   thicknessVaries,
   thicknessWidth,
+  resolvedVariableStrokeWidth,
+  variableMultiplier,
+  variableTaperFactor,
+  variableUntapered,
 } from "./profile.js";

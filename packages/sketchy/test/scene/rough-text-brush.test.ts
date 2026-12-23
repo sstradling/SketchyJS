@@ -193,6 +193,7 @@ describe("RoughText brush profile", () => {
     expect(flat.cap).toBe("butt");
     expect(flat.join).toBe("bevel");
     expect(flat.thicknessProfile).toEqual({ kind: "uniform" });
+    expect(flat.minimumThickness).toBe(0.16);
     const flatLayers = layersOf(letter().brushProfile(flat).build());
     const outlines = flatLayers.filter((layer) => layer.role === "stroke");
     expect(outlines.length).toBeGreaterThan(0);
@@ -203,6 +204,14 @@ describe("RoughText brush profile", () => {
 
     const variable = markerBrush({ variation: 0.9, minimum: 0.2, maximum: 1.6, seed: 5n });
     expect(variable.thicknessProfile.kind).toBe("variable");
+    if (variable.thicknessProfile.kind === "variable") {
+      // [0.2, 1.6] is centered on 0.9. Scale 0.05 stores [0.865, 0.935].
+      expect(variable.thicknessProfile.width.minimum).toBeCloseTo(0.865, 4);
+      expect(variable.thicknessProfile.width.maximum).toBeCloseTo(0.935, 4);
+      expect(variable.thicknessProfile.width.taperStart).toBe(0);
+      expect(variable.thicknessProfile.width.taperEnd).toBe(0);
+    }
+    expect(variable.minimumThickness).toBeCloseTo(0.16, 4);
     const once = letter().brushProfile(variable).build();
     const twice = letter().brushProfile(variable).build();
     expect(fingerprint(layersOf(once))).toBe(fingerprint(layersOf(twice)));
@@ -224,6 +233,7 @@ describe("RoughText brush profile", () => {
     expect(text.options.brushProfile.tip).toEqual(marker.tip);
     expect(text.options.brushProfile.cap).toBe("butt");
     expect(text.options.brushProfile.join).toBe("bevel");
+    expect(text.options.brushProfile.minimumThickness).toBe(marker.minimumThickness);
     expect(text.options.brushProfile.thicknessProfile).toEqual({ kind: "stops", stops });
     const stopped = layersOf(text.build());
     expect(stopped.some((layer) => layer.role === "stroke" && layer.fillRule === "nonzero")).toBe(
@@ -318,6 +328,16 @@ describe("RoughText brush profile", () => {
         text,
       ).toBe(true);
     }
+  });
+
+  it("keeps each glyph contour one subpath", () => {
+    const drawn = ink("O").drawable();
+    expect(drawn?.kind).toBe("path");
+    if (drawn?.kind !== "path") return;
+    const moves = drawn.d.match(/M/gi)?.length ?? 0;
+    const segments = drawn.d.match(/[LQC]/gi)?.length ?? 0;
+    expect(segments).toBeGreaterThan(moves * 3);
+    expect(moves).toBeLessThanOrEqual(8);
   });
 });
 
